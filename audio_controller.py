@@ -157,6 +157,59 @@ def change_app_volume(app_target: str, delta: float = 0.10) -> tuple[float | Non
         comtypes.CoUninitialize()
 
 
+def toggle_app_volume_preset(app_target: str, low: float, high: float) -> tuple[float | None, int, str]:
+    """
+    Toggles matching audio sessions between two volume levels: goes to `low` unless
+    the current volume is already at `low`, in which case it goes to `high`.
+
+    Returns:
+        (new_volume_level: float | None, matched_sessions_count: int, resolved_process_name: str)
+    """
+    comtypes.CoInitialize()
+    try:
+        target_lower = app_target.lower().strip()
+        is_focused_mode = target_lower in ("focused", "current", "active", "foreground")
+        target_pid = None
+        target_proc_name = None
+
+        if is_focused_mode:
+            target_pid, target_proc_name = get_foreground_process()
+            if not target_pid:
+                return None, 0, "No Active Window"
+            resolved_name = target_proc_name or f"PID:{target_pid}"
+        else:
+            if not target_lower.endswith(".exe"):
+                target_lower += ".exe"
+            resolved_name = target_lower
+
+        matched_volumes = []
+        for session in AudioUtilities.GetAllSessions():
+            process = session.Process
+            if not process:
+                continue
+            proc_name = process.name().lower()
+            if is_focused_mode:
+                matches = (target_pid and process.pid == target_pid) or (
+                    target_proc_name and proc_name == target_proc_name.lower())
+            else:
+                matches = proc_name == target_lower
+            if matches:
+                resolved_name = process.name()
+                matched_volumes.append(session._ctl.QueryInterface(ISimpleAudioVolume))
+
+        if not matched_volumes:
+            return None, 0, resolved_name
+
+        current = matched_volumes[0].GetMasterVolume()
+        new_vol = high if abs(current - low) < 0.005 else low
+        for volume in matched_volumes:
+            volume.SetMasterVolume(round(new_vol, 4), None)
+
+        return new_vol, len(matched_volumes), resolved_name
+    finally:
+        comtypes.CoUninitialize()
+
+
 def toggle_media_play_pause(app_target: str = "brave.exe") -> tuple[bool, str]:
     """
     Toggles play/pause for media playback.

@@ -9,6 +9,7 @@ from audio_controller import (
     toggle_app_mute,
     toggle_media_play_pause,
     change_app_volume,
+    toggle_app_volume_preset,
     list_active_audio_apps
 )
 
@@ -279,6 +280,34 @@ def on_hotkey_volume(process_name: str, delta: float, description: str, play_bee
         play_volume_feedback(new_vol)
 
 
+def on_hotkey_volume_preset(process_name: str, low: float, high: float, description: str, play_beep: bool):
+    if process_name.lower() in ("focused", "current", "active", "foreground", "dynamic", "target"):
+        actual_process = current_volume_target
+    else:
+        actual_process = process_name
+
+    new_vol, count, resolved_name = toggle_app_volume_preset(actual_process, low, high)
+    if new_vol is None:
+        status = "NOT RUNNING / NO AUDIO DETECTED"
+    else:
+        status = f"VOLUME: {int(round(new_vol * 100))}%"
+    print(f"[{time.strftime('%H:%M:%S')}] {description} [{resolved_name}]: {status} ({count} audio stream(s))")
+
+    if play_beep:
+        play_volume_feedback(new_vol)
+
+
+def _percent_to_fraction(value, default):
+    """Accepts 10 / "10%" / 0.1 style values; values above 1 are treated as percentages."""
+    try:
+        value = float(str(value).strip().rstrip("%"))
+    except (TypeError, ValueError):
+        return default
+    if value > 1:
+        value /= 100
+    return max(0.0, min(1.0, value))
+
+
 def main():
     if "--list" in sys.argv or "-l" in sys.argv:
         print("Scanning active audio applications...")
@@ -340,6 +369,15 @@ def main():
                 key,
                 on_hotkey_media,
                 args=(process, desc, play_beep)
+            )
+        elif action in ("toggle_volume", "toggle_volume_preset", "volume_toggle"):
+            low = _percent_to_fraction(item.get("low_volume", 10), 0.10)
+            high = _percent_to_fraction(item.get("high_volume", 100), 1.0)
+            print(f"  • Key [{key}] -> [Toggle Volume {int(round(low*100))}% <-> {int(round(high*100))}%] {desc} ({process})")
+            register_hotkey(
+                key,
+                on_hotkey_volume_preset,
+                args=(process, low, high, desc, play_beep)
             )
         elif action in ("volume_down", "vol_down", "volume-", "voldown"):
             step = abs(float(item.get("step", 0.10)))

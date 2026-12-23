@@ -37,6 +37,14 @@
       "description": "Current Focused Game/Window (Mute/Unmute)"
     },
     {
+      "key": "num 9",
+      "action": "toggle_volume",
+      "process": "focused",
+      "low_volume": 10,
+      "high_volume": 100,
+      "description": "Current Target (Toggle Volume Low <-> High)"
+    },
+    {
       "key": "num -",
       "action": "volume_down",
       "process": "focused",
